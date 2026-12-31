@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+  // same private-page guard as the rest of Our Space
+  if (sessionStorage.getItem('story_unlocked') !== '1') { location.replace('lock-screen.html'); }
+</script>
+<script>
+  // ===== SUPABASE SETTINGS (public key only — same project as Notes) =====
+  window.BREAK_CFG = {
+    SUPABASE_URL: 'https://yesfebylerfhofhybtdp.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_8rlJJfAHpciqCHvA1VmLAA_uWzj-p4w',
+    TABLE: 'break_time_completions'
+  };
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Break Time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,900;1,9..144,500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0c0a08; --forest:#051f20; --paper:#f3ead6; --dim:rgba(243,234,214,.62); --faint:rgba(243,234,214,.16);
+    --rose:#d8a6ad; --lav:#d8c5e8; --brass:#c9a227; --string:#a3182a; --ok:#9fd8b0; --bad:#f0a59d;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html{background:var(--forest);}
+  body{background:transparent;color:var(--paper);font-family:'Space Mono',monospace;overflow-x:hidden;min-height:100vh;}
+  .glow{position:fixed;left:0;top:0;width:100%;height:100vh;height:100lvh;z-index:-1;pointer-events:none;
+    background:radial-gradient(60% 45% at 85% 6%,rgba(216,197,232,.10),transparent 70%),radial-gradient(55% 45% at 8% 45%,rgba(216,166,173,.09),transparent 70%),radial-gradient(70% 50% at 50% 100%,rgba(201,162,39,.07),transparent 70%),var(--forest);}
+  button{font:inherit;color:inherit;cursor:pointer;background:none;border:none;}
+  .wrap{width:100%;max-width:1000px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 60px);}
+
+  .topbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:46px;}
+  .back{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--faint);color:var(--dim);text-decoration:none;font-size:.72rem;letter-spacing:.14em;transition:.25s;}
+  .back:hover,.back:focus-visible{border-color:var(--brass);color:var(--paper);background:rgba(201,162,39,.06);}
+  .sp{flex:1;}
+  .chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--faint);font-size:.64rem;letter-spacing:.06em;color:var(--dim);}
+  .chip i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;}
+  .chip[data-s="syncing"] i{background:var(--brass);animation:pulse 1s infinite;} .chip[data-s="offline"] i,.chip[data-s="failed"] i{background:var(--bad);}
+  .who{border-color:rgba(216,197,232,.4);color:var(--lav);}
+
+  header.hero{text-align:center;padding:26px 0 20px;}
+  .kicker{font-size:.66rem;letter-spacing:.32em;color:var(--brass);margin-bottom:12px;}
+  h1{font-family:'Fraunces',serif;font-weight:900;font-size:clamp(2.6rem,12.5vw,5rem);line-height:1;letter-spacing:-.02em;}
+  h1 span{font-size:.55em;display:inline-block;animation:flip 8s ease-in-out 2s infinite;}
+  .tag{margin-top:12px;font-family:'Fraunces',serif;font-style:italic;font-weight:500;font-size:clamp(1.1rem,4.4vw,1.5rem);color:var(--rose);letter-spacing:.04em;}
+  .range{display:inline-block;margin-top:14px;padding:7px 14px;border:1px solid rgba(201,162,39,.4);font-size:.68rem;letter-spacing:.14em;color:var(--brass);}
+
+  .card{border:1px solid rgba(216,166,173,.3);background:linear-gradient(160deg,rgba(216,166,173,.08),rgba(12,10,8,.6) 65%);padding:20px 16px;margin-bottom:16px;box-shadow:0 18px 44px rgba(0,0,0,.35);}
+  .eyebrow{font-size:.62rem;letter-spacing:.26em;color:var(--brass);margin-bottom:14px;}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;}
+  .stat b{display:block;font-family:'Fraunces',serif;font-weight:900;font-size:clamp(2rem,10vw,3.4rem);line-height:1;font-variant-numeric:tabular-nums;}
+  .stat:nth-child(1) b{color:var(--brass);} .stat:nth-child(2) b{color:var(--rose);} .stat:nth-child(3) b{color:var(--lav);}
+  .stat span{display:block;margin-top:6px;font-size:.58rem;letter-spacing:.18em;color:var(--dim);}
+  .bar{margin-top:18px;height:12px;background:rgba(243,234,214,.08);border:1px solid var(--faint);overflow:hidden;}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brass),var(--rose),var(--lav));transition:width .7s cubic-bezier(.2,.7,.2,1);}
+  .meta{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:16px;font-size:.66rem;color:var(--dim);line-height:1.5;}
+  .meta b{display:block;color:var(--paper);font-weight:400;font-size:.78rem;}
+
+  .ask h2,.sec{font-family:'Fraunces',serif;font-weight:600;}
+  .ask h2{font-size:1.25rem;margin-bottom:4px;} .ask .when{font-size:.7rem;color:var(--dim);margin-bottom:14px;line-height:1.6;}
+  .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .yn button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:92px;padding:10px 6px;border:1px solid var(--faint);background:rgba(12,10,8,.5);transition:.2s;}
+  .yn button b{font-family:'Fraunces',serif;font-size:1.15rem;letter-spacing:.04em;} .yn button span{font-size:.62rem;color:var(--dim);} .yn button em{font-style:normal;font-size:1.4rem;}
+  .yn .yes{border-color:rgba(159,216,176,.55);} .yn .yes:hover{background:rgba(159,216,176,.12);} .yn .no:hover{background:rgba(243,234,214,.06);}
+  .yn button:active{transform:scale(.97);} .yn button:disabled{opacity:.55;pointer-events:none;}
+  .note{margin-top:12px;font-size:.68rem;line-height:1.7;color:var(--dim);} .note a,.link{color:var(--lav);text-decoration:underline;cursor:pointer;background:none;border:none;font:inherit;}
+  .done-box{display:flex;align-items:center;gap:12px;padding:6px 0;} .done-box em{font-style:normal;font-size:2rem;color:var(--rose);}
+  .done-box p{font-size:.76rem;line-height:1.6;} .done-box small{display:block;color:var(--dim);font-size:.64rem;}
+  .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:1px solid var(--brass);background:rgba(201,162,39,.14);font-size:.74rem;letter-spacing:.08em;transition:.2s;} .btn:active{transform:scale(.97);}
+  .btn.ghost{border-color:var(--faint);background:transparent;color:var(--dim);} .btn.danger{border-color:rgba(224,100,90,.7);background:rgba(224,100,90,.14);}
+  .btn.rose{border-color:var(--rose);background:rgba(216,166,173,.14);}
+
+  .final{display:none;text-align:center;border-color:var(--brass);} .final.on{display:block;animation:glow 3.4s ease-in-out infinite;}
+  .final h2{font-family:'Fraunces',serif;font-weight:900;font-size:clamp(1.8rem,8vw,3rem);background:linear-gradient(90deg,var(--rose),var(--lav),var(--brass),var(--rose));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:shimmer 6s linear infinite;}
+  .final p{margin-top:8px;font-family:'Fraunces',serif;font-style:italic;color:var(--rose);}
+
+  .retry{display:none;margin-bottom:14px;padding:12px 14px;border:1px solid rgba(224,100,90,.7);background:rgba(224,100,90,.1);font-size:.72rem;line-height:1.6;} .retry.on{display:block;}
+  .retry .row{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;}
+
+  .sec{font-size:1.35rem;margin:26px 0 4px;} .sub{font-size:.66rem;color:var(--dim);letter-spacing:.08em;margin-bottom:12px;}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.6rem;color:var(--dim);margin-bottom:14px;} .legend span:before{content:'';display:inline-block;width:10px;height:10px;margin-right:6px;border:1px solid var(--faint);vertical-align:-1px;}
+  .legend .l-done:before{background:rgba(201,162,39,.3);border-color:var(--brass);} .legend .l-today:before{border-color:var(--rose);box-shadow:0 0 6px var(--rose);} .legend .l-fut:before{opacity:.4;}
+  .month{margin-bottom:10px;border:1px solid var(--faint);background:rgba(12,10,8,.45);}
+  .mh{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:8px 14px;text-align:left;}
+  .mh .mn{font-family:'Fraunces',serif;font-weight:600;font-size:1.05rem;letter-spacing:.04em;flex:1;} .mh .mn small{display:block;font-family:'Space Mono',monospace;font-size:.58rem;letter-spacing:.12em;color:var(--dim);font-weight:400;margin-top:2px;}
+  .mh .mc{font-size:.72rem;color:var(--brass);} .mh .ch{color:var(--dim);transition:transform .25s;} .mh[aria-expanded="true"] .ch{transform:rotate(180deg);}
+  .mbar{height:3px;background:rgba(243,234,214,.06);} .mbar i{display:block;height:100%;background:linear-gradient(90deg,var(--brass),var(--rose));width:0;transition:width .5s;}
+  .cells{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:12px;}
+  .cell{position:relative;aspect-ratio:1/1.08;min-height:62px;border:1px solid var(--faint);background:rgba(243,234,214,.035);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:5px 2px 4px;overflow:hidden;transition:background .25s,border-color .25s,transform .12s;}
+  .cell:active:not(:disabled){transform:scale(.95);}
+  .cell .dn{font-size:.5rem;letter-spacing:.06em;color:rgba(243,234,214,.42);} .cell .cd{font-family:'Fraunces',serif;font-weight:600;font-size:1.25rem;line-height:1;font-variant-numeric:tabular-nums;} .cell .dt{font-size:.52rem;color:var(--dim);}
+  .cell.today{border-color:var(--rose);box-shadow:0 0 0 1px var(--rose),0 0 14px rgba(216,166,173,.35);}
+  .cell.past:hover,.cell.today:hover{border-color:var(--brass);}
+  .cell.fut{opacity:.38;cursor:not-allowed;}
+  .cell.done{background:rgba(201,162,39,.09);border-color:rgba(201,162,39,.38);}
+  .cell.done .cd{text-decoration:line-through;text-decoration-thickness:2px;color:rgba(243,234,214,.42);}
+  .cell.done .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:2.1rem;color:var(--rose);opacity:.82;pointer-events:none;font-family:'Space Mono',monospace;}
+  .cell.just .x{animation:pop .45s cubic-bezier(.2,1.4,.4,1);} .cell.busy{opacity:.6;animation:pulse 1s infinite;}
+  .cell.sel{outline:2px solid var(--lav);outline-offset:1px;}
+
+  .modal{position:fixed;inset:0;z-index:300;background:rgba(3,10,10,.72);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s;}
+  .sheet{width:100%;max-width:480px;background:#0f1412;border:1px solid var(--faint);border-bottom:none;padding:22px 18px calc(env(safe-area-inset-bottom,0px) + 22px);animation:up .25s ease;}
+  .sheet h3{font-family:'Fraunces',serif;font-size:1.5rem;} .sheet .d{margin:4px 0 12px;font-size:.7rem;color:var(--dim);line-height:1.7;} .sheet .big{font-family:'Fraunces',serif;font-weight:900;font-size:3.4rem;line-height:1;color:var(--brass);}
+  .warn{margin:10px 0 14px;padding:10px 12px;border-left:3px solid var(--brass);background:rgba(201,162,39,.08);font-size:.74rem;line-height:1.6;}
+  .sheet .yn{margin-top:6px;} .sheet .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
+  @media (min-width:640px){.modal{align-items:center;} .sheet{border-bottom:1px solid var(--faint);}}
+
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 24px);transform:translate(-50%,20px);max-width:92vw;padding:10px 14px;background:#14120f;border:1px solid var(--brass);font-size:.74rem;opacity:0;pointer-events:none;transition:.3s;z-index:600;display:flex;gap:12px;align-items:center;}
+  #toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto;} #toast button{color:var(--lav);text-decoration:underline;}
+
+  @keyframes pulse{50%{opacity:.4}} @keyframes flip{0%,82%{transform:rotate(0)}100%{transform:rotate(180deg)}} @keyframes fade{from{opacity:0}} @keyframes up{from{transform:translateY(24px);opacity:0}}
+  @keyframes pop{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:.82}} @keyframes shimmer{to{background-position:300% 0}}
+  @keyframes glow{0%,100%{box-shadow:0 18px 44px rgba(0,0,0,.35)}50%{box-shadow:0 18px 44px rgba(0,0,0,.35),0 0 34px rgba(201,162,39,.3)}}
+  @media (min-width:520px){.cells{grid-template-columns:repeat(7,1fr);gap:8px;padding:14px;} .wrap{padding-left:26px;padding-right:26px;}}
+  @media (min-width:900px){.cells{grid-template-columns:repeat(10,1fr);} .stats .stat b{font-size:3.6rem;} .card{padding:26px 30px;}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<div class="wrap">
+  <div class="topbar">
+    <a class="back" href="index.html">← BACK</a><span class="sp"></span>
+    <button class="chip who" id="who" aria-label="Who is marking days"></button>
+    <span class="chip" id="sync" data-s="syncing"><i></i><span>Syncing…</span></span>
+  </div>
+
+  <header class="hero">
+    <p class="kicker">OUR SPACE</p>
+    <h1>BREAK TIME <span aria-hidden="true">⏳</span></h1>
+    <p class="tag">365 DAYS · ONE JOURNEY</p>
+    <span class="range">01 JANUARY 2027 — 31 DECEMBER 2027</span>
+  </header>
+
+  <section class="card" aria-label="Progress">
+    <p class="eyebrow">OUR BREAK JOURNEY</p>
+    <div class="stats">
+      <div class="stat"><b id="sDone">0</b><span>DAYS COMPLETED</span></div>
+      <div class="stat"><b id="sLeft">365</b><span>DAYS REMAINING</span></div>
+      <div class="stat"><b id="sPct">0%</b><span>COMPLETED</span></div>
+    </div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="365" id="bar"><i id="barI"></i></div>
+    <div class="meta">
+      <div>TOTAL DAYS<b>365</b></div><div>CURRENT DAY<b id="sCur">—</b></div>
+      <div>START DATE<b>01 Jan 2027</b></div><div>END DATE<b>31 Dec 2027</b></div>
+    </div>
+  </section>
+
+  <section class="card final" id="final"><h2>365 DAYS COMPLETED</h2><p>One entire journey, marked day by day.</p></section>
+
+  <div class="retry" id="retry" role="alert"></div>
+
+  <section class="card ask" id="ask" aria-label="Daily approval"></section>
+
+  <h2 class="sec">365 → 1 countdown</h2>
+  <p class="sub">DAY 001 = 365 · DAY 365 = 1 · tap a day to mark it</p>
+  <div class="legend"><span class="l-done">completed</span><span class="l-today">today</span><span>pending</span><span class="l-fut">future</span></div>
+  <div id="months"></div>
+</div>
+<div id="modalRoot"></div>
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+  'use strict';
+  const CFG = window.BREAK_CFG, TOTAL = 365, IST = 330*60000, DAY = 86400000;
+  const START = Date.UTC(2027,0,1), PERIOD_END = '2027-12-31';
+  const MONTHS = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+  const MS = MONTHS.map(m => m.slice(0,3));
+  const NAMES = ['Fawaz','Pathumma'];
+  const $ = (s,r) => (r||document).querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const pad = n => String(n).padStart(3,'0'), p2 = n => String(n).padStart(2,'0');
+
+  /* ---------- the 365 days (fixed, built once) ---------- */
+  const days = [];   // {n, iso, m, d, cd}
+  for(let i = 0; i < TOTAL; i++){
+    const t = new Date(START + i*DAY), m = t.getUTCMonth(), d = t.getUTCDate();
+    days.push({ n:i+1, iso:t.getUTCFullYear() + '-' + p2(m+1) + '-' + p2(d), m:m, d:d, cd:TOTAL - i });   // day 1 -> 365 … day 365 -> 1
+  }
+  const byIso = new Map(days.map(x => [x.iso,x]));
+
+  /* ---------- India Standard Time (fixed UTC+05:30, no DST) ---------- */
+  const istIso = ms => { const t = new Date(ms + IST); return t.getUTCFullYear() + '-' + p2(t.getUTCMonth()+1) + '-' + p2(t.getUTCDate()); };
+  const istDayDiff = iso => Math.round((Date.parse(iso + 'T00:00:00Z') - START)/DAY);   // iso vs 01 Jan 2027
+  let today = istIso(Date.now());
+  const fmtLong = x => x.d + ' ' + MONTHS[x.m][0] + MONTHS[x.m].slice(1).toLowerCase() + ' 2027';
+  const fmtTime = iso => iso ? new Date(iso).toLocaleString('en-IN',{ timeZone:'Asia/Kolkata', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }) + ' IST' : '';
+  function status(iso){ return iso > today ? 'future' : iso === today ? 'today' : 'past'; }
+
+  /* ---------- state ---------- */
+  let done = new Map();           // iso -> {completed_by, completed_at}
+  let sync = 'syncing', fromCache = false, loaded = false;
+  const busy = new Set(); let failed = null; const open = new Set([new Date(Date.now()+IST).getUTCFullYear() === 2027 ? new Date(Date.now()+IST).getUTCMonth() : 0]);
+  let justDone = null, undoToastT = 0;
+  const who = () => { try{ return localStorage.getItem('bt_who') || ''; }catch(e){ return ''; } };
+
+  /* ---------- cloud (plain fetch, no library) ---------- */
+  const base = CFG.SUPABASE_URL.replace(/\/+$/,''), TB = '/rest/v1/' + CFG.TABLE;
+  function authToken(){
+    try{ for(let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i);
+      if(/^sb-.*-auth-token$/.test(k)){ const j = JSON.parse(localStorage.getItem(k)), t = j && (j.access_token || (j.currentSession && j.currentSession.access_token));
+        if(t && (!j.expires_at || j.expires_at*1000 > Date.now()+30000)) return t; } } }catch(e){}
+    return null;
+  }
+  function H(extra){
+    const h = { apikey:CFG.SUPABASE_ANON_KEY }, tok = authToken() || (/^eyJ/.test(CFG.SUPABASE_ANON_KEY) ? CFG.SUPABASE_ANON_KEY : null);
+    if(tok) h.Authorization = 'Bearer ' + tok; return Object.assign(h, extra);
+  }
+  async function api(path, init){
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 12000);
+    try{
+      const r = await fetch(base + path, Object.assign({ signal:c.signal }, init));
+      if(!r.ok){ const tx = await r.text().catch(() => ''); const e = new Error('HTTP ' + r.status + ' ' + tx.slice(0,200)); e.status = r.status; e.body = tx; throw e; }
+      return r;
+    } finally { clearTimeout(t); }
+  }
+  const cloud = {
+    list: async () => (await api(TB + '?select=completion_date,completed_at,completed_by&order=completion_date.asc&limit=1000', { headers:H() })).json(),
+    mark: async (iso, by) => (await api(TB + '?on_conflict=completion_date', { method:'POST', headers:H({ 'Content-Type':'application/json', Prefer:'resolution=ignore-duplicates,return=representation' }), body:JSON.stringify({ completion_date:iso, completed_by:by || null }) })).json(),
+    undo: async iso => (await api(TB + '?completion_date=eq.' + iso, { method:'DELETE', headers:H({ Prefer:'return=representation' }) })).json()
+  };
+
+  function setSync(s, label){
+    sync = s; const el = $('#sync'); el.dataset.s = s;
+    $('span', el).textContent = label || ({ synced:'Synced', syncing:'Syncing…', offline:'Offline', failed:'Sync failed' }[s]);
+  }
+  async function load(silent){
+    if(!silent) setSync('syncing');
+    try{
+      const rows = await cloud.list(), m = new Map();
+      rows.forEach(r => { if(byIso.has(r.completion_date)) m.set(r.completion_date, { completed_by:r.completed_by, completed_at:r.completed_at }); });   // one entry per date, ever
+      const sig = x => [...x].map(e => e[0] + e[1].completed_by).join('|'), changed = sig(m) !== sig(done) || fromCache || !loaded;
+      done = m; fromCache = false; loaded = true; setSync('synced');
+      if(silent && !changed) return;      // nothing new from the other phone: don't redraw
+      try{ localStorage.setItem('bt_cache', JSON.stringify({ at:Date.now(), rows:rows })); }catch(e){}
+    }catch(e){
+      console.warn('Break Time: could not load', e); setSync(navigator.onLine ? 'failed' : 'offline');
+      if(!loaded){   // show the last copy we saw — clearly labelled, and read-only
+        try{ const c = JSON.parse(localStorage.getItem('bt_cache') || 'null'); if(c){ done = new Map(c.rows.filter(r => byIso.has(r.completion_date)).map(r => [r.completion_date,{ completed_by:r.completed_by, completed_at:r.completed_at }])); fromCache = true; } }catch(_){}
+      }
+    }
+    render();
+  }
+
+  /* ---------- actions (nothing is shown as done until the server confirms) ---------- */
+  function needWho(then){
+    if(who()) return then();
+    const mm = modal('<h3>Who is this?</h3><p class="d">Just a name tag so the other person can see who marked each day. Change it any time from the top of the page.</p><div class="yn">' + NAMES.map(n => '<button data-n="' + n + '"><b>' + n + '</b></button>').join('') + '</div>');
+    mm.el.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if(b){ try{ localStorage.setItem('bt_who', b.dataset.n); }catch(_){} renderWho(); mm.close(); then(); } });
+  }
+  async function markDay(iso){
+    if(busy.has(iso) || done.has(iso)) return;
+    const x = byIso.get(iso); if(!x || status(iso) === 'future') return;
+    needWho(async () => {
+      busy.add(iso); failed = null; render(); setSync('syncing');
+      try{
+        await cloud.mark(iso, who());      // duplicate dates are ignored by the database
+        await load(true);                  // always show what the server really holds
+        if(done.has(iso)){ justDone = iso; render(); showUndoToast(iso); }
+      }catch(e){
+        console.warn(e); failed = { type:'mark', iso:iso, msg:friendly(e) }; setSync(navigator.onLine ? 'failed' : 'offline'); renderRetry();
+      }finally{ busy.delete(iso); render(); }
+    });
+  }
+  async function undoDay(iso){
+    if(busy.has(iso) || !done.has(iso)) return;
+    busy.add(iso); failed = null; render(); setSync('syncing');
+    try{ await cloud.undo(iso); await load(true); toast('Day ' + pad(byIso.get(iso).n) + ' is pending again.'); }
+    catch(e){ console.warn(e); failed = { type:'undo', iso:iso, msg:friendly(e) }; setSync(navigator.onLine ? 'failed' : 'offline'); renderRetry(); }
+    finally{ busy.delete(iso); render(); }
+  }
+  function friendly(e){
+    if(e.status === 401 || e.status === 403) return 'The database refused the request — the SQL setup may not have been run yet.';
+    if(e.status === 404 || /relation .* does not exist|PGRST205/.test(e.body || '')) return 'The Break Time table was not found — run the SQL setup in Supabase first.';
+    if(/future/i.test(e.body || '')) return 'The server does not allow marking a future date.';
+    return navigator.onLine ? "Couldn't reach the shared database." : 'You are offline.';
+  }
+  function renderRetry(){
+    const el = $('#retry'); if(!failed){ el.classList.remove('on'); el.innerHTML = ''; return; }
+    const x = byIso.get(failed.iso);
+    el.innerHTML = '<b>Nothing was saved.</b> ' + esc(failed.msg) + '<br>Your action: ' + (failed.type === 'mark' ? 'mark' : 'undo') + ' DAY ' + pad(x.n) + ' (' + fmtLong(x) + ').' +
+      '<div class="row"><button class="btn" data-r="retry">Retry</button><button class="btn ghost" data-r="dismiss">Dismiss</button></div>';
+    el.classList.add('on');
+  }
+  $('#retry').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if(!b || !failed) return; const f = failed; failed = null; renderRetry(); if(b.dataset.r === 'retry') (f.type === 'mark' ? markDay : undoDay)(f.iso); });
+
+  /* ---------- small UI helpers ---------- */
+  let toastT = 0; const toastEl = $('#toast');
+  function toast(msg, action){
+    toastEl.innerHTML = '<span>' + esc(msg) + '</span>' + (action ? '<button>' + esc(action.label) + '</button>' : ''); toastEl.classList.add('on');
+    if(action) $('button', toastEl).onclick = () => { toastEl.classList.remove('on'); action.fn(); };
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), action ? 7000 : 3000);
+  }
+  const showUndoToast = iso => toast('DAY ' + pad(byIso.get(iso).n) + ' marked complete ✓', { label:'Undo', fn:() => undoDay(iso) });
+  function modal(html){
+    const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="sheet">' + html + '</div>'; $('#modalRoot').appendChild(m);
+    const close = () => m.remove(); m.addEventListener('pointerdown', e => { if(e.target === m) close(); });
+    return { el:m.firstChild, close:close };
+  }
+
+  /* the YES / NO sheet for one day (used for today, backfilling a past day, and viewing / undoing a done day) */
+  function openDay(iso){
+    const x = byIso.get(iso), st = status(iso);
+    if(st === 'future'){ toast('Future days can’t be marked yet.'); return; }
+    if(fromCache){ toast('Showing an offline copy — reconnect to change days.'); return; }
+    if(done.has(iso)){
+      const r = done.get(iso);
+      const mm = modal('<div class="big">' + x.cd + '</div><h3>DAY ' + pad(x.n) + ' · completed ✕</h3><p class="d">' + fmtLong(x) + '<br>Marked by ' + esc(r.completed_by || 'someone') + ' · ' + fmtTime(r.completed_at) + '</p>' +
+        '<div class="row"><button class="btn ghost" data-a="close">Close</button><button class="btn danger" data-a="undo">Undo — mark as pending</button></div>');
+      mm.el.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(!b) return; if(b.dataset.a === 'undo'){
+        $('[data-a=undo]', mm.el).outerHTML = '<button class="btn danger" data-a="undo2">Yes, undo this day</button>'; return; }
+        if(b.dataset.a === 'undo2'){ mm.close(); undoDay(iso); } else mm.close(); });
+      return;
+    }
+    const past = st === 'past';
+    const mm = modal('<div class="big">' + x.cd + '</div><h3>DAY ' + pad(x.n) + '</h3><p class="d">' + fmtLong(x) + (past ? ' · earlier day' : ' · today') + '</p>' +
+      (past ? '<div class="warn">You are marking a previous day as completed. Continue?</div>' : '<p class="d" style="font-size:.86rem;color:var(--paper)">Have you completed today’s day?</p>') +
+      '<div class="yn"><button class="yes" data-a="yes"><em>✓</em><b>YES</b><span>MARK COMPLETE</span></button><button class="no" data-a="no"><em>✕</em><b>NO</b><span>KEEP PENDING</span></button></div>');
+    mm.el.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if(!b) return; mm.close(); if(b.dataset.a === 'yes') markDay(iso); });
+  }
+
+  /* ---------- rendering ---------- */
+  function counts(){ const c = done.size; return { c:c, left:TOTAL - c, pct:c / TOTAL * 100 }; }
+  function renderStats(){
+    const { c, left, pct } = counts();
+    $('#sDone').textContent = c; $('#sLeft').textContent = left;
+    $('#sPct').textContent = (c === 0 ? '0' : c === TOTAL ? '100' : pct < 10 ? pct.toFixed(1) : String(Math.round(pct))) + '%';
+    $('#barI').style.width = pct + '%'; const bar = $('#bar'); bar.setAttribute('aria-valuenow', c);
+    const di = istDayDiff(today); $('#sCur').textContent = di < 0 ? 'Starts in ' + (-di) + ' day' + (di === -1 ? '' : 's') : di >= TOTAL ? 'Journey period ended' : 'DAY ' + pad(di+1) + ' / 365';
+    $('#final').classList.toggle('on', c === TOTAL);
+  }
+  function renderAsk(){
+    const el = $('#ask'), di = istDayDiff(today);
+    if(di < 0){ el.innerHTML = '<p class="eyebrow">DAILY APPROVAL</p><h2>Not started yet</h2><p class="when">The journey begins on 01 January 2027. Days can be marked from then.</p>'; return; }
+    const pastPending = days.filter(x => x.iso < today && !done.has(x.iso));
+    const pend = pastPending.length ? '<p class="note">' + pastPending.length + ' earlier day' + (pastPending.length === 1 ? '' : 's') + ' still pending — <button class="link" data-a="first">go to the first one</button>. Missed days are never marked automatically.</p>' : '';
+    if(di >= TOTAL){ el.innerHTML = '<p class="eyebrow">DAILY APPROVAL</p><h2>The 2027 period has ended</h2><p class="when">Past pending days can still be marked from the grid below.</p>' + pend; return; }
+    const x = days[di], r = done.get(x.iso);
+    if(r){
+      el.innerHTML = '<p class="eyebrow">DAILY APPROVAL</p><div class="done-box"><em>✕</em><p>Today is completed — DAY ' + pad(x.n) + ' · countdown ' + x.cd + '<small>Marked by ' + esc(r.completed_by || 'someone') + ' · ' + fmtTime(r.completed_at) + '</small></p></div>' +
+        '<div style="margin-top:10px"><button class="btn ghost" data-a="undo-today">Undo today</button></div>' + pend;
+    } else {
+      const bz = busy.has(x.iso);
+      el.innerHTML = '<p class="eyebrow">DAILY APPROVAL</p><h2>Have you completed today’s day?</h2><p class="when">DAY ' + pad(x.n) + ' · ' + fmtLong(x) + ' · countdown <b style="color:var(--brass)">' + x.cd + '</b></p>' +
+        '<div class="yn"><button class="yes" data-a="yes" ' + (bz || fromCache ? 'disabled' : '') + '><em>✓</em><b>' + (bz ? 'SAVING…' : 'YES') + '</b><span>MARK COMPLETE</span></button><button class="no" data-a="no" ' + (bz ? 'disabled' : '') + '><em>✕</em><b>NO</b><span>KEEP PENDING</span></button></div>' +
+        (fromCache ? '<p class="note">Showing the last saved copy — reconnect to mark days.</p>' : '') + pend;
+    }
+  }
+  function renderGrid(){
+    const box = $('#months'); let h = '';
+    for(let m = 0; m < 12; m++){
+      const list = days.filter(x => x.m === m), dn = list.filter(x => done.has(x.iso)).length, isOpen = open.has(m);
+      h += '<section class="month"><button class="mh" data-m="' + m + '" aria-expanded="' + isOpen + '"><span class="mn">' + MONTHS[m] + '<small>' + list.length + ' DAYS · DAY ' + pad(list[0].n) + '–' + pad(list[list.length-1].n) + '</small></span><span class="mc">' + dn + ' / ' + list.length + '</span><span class="ch">▾</span></button><div class="mbar"><i style="width:' + dn/list.length*100 + '%"></i></div>';
+      if(isOpen) h += '<div class="cells">' + list.map(cell).join('') + '</div>';
+      h += '</section>';
+    }
+    box.innerHTML = h;
+  }
+  function cell(x){
+    const st = status(x.iso), d = done.has(x.iso), cls = ['cell', st === 'future' ? 'fut' : st, d ? 'done' : '', busy.has(x.iso) ? 'busy' : '', justDone === x.iso ? 'just' : ''].join(' ');
+    return '<button class="' + cls + '" data-d="' + x.iso + '" ' + (st === 'future' ? 'aria-disabled="true" tabindex="-1"' : '') + ' aria-label="Day ' + x.n + ', ' + x.d + ' ' + MS[x.m] + ', countdown ' + x.cd + ', ' + (d ? 'completed' : st === 'future' ? 'future' : 'pending') + '">' +
+      '<span class="dn">' + pad(x.n) + '</span><b class="cd">' + x.cd + '</b><span class="dt">' + x.d + ' ' + MS[x.m] + '</span>' + (d ? '<span class="x" aria-hidden="true">✕</span>' : '') + '</button>';
+  }
+  function renderWho(){ $('#who').textContent = who() ? '👤 ' + who() : '👤 Who am I?'; }
+  function render(){ renderStats(); renderAsk(); renderGrid(); renderRetry(); justDone = null; }
+
+  /* ---------- events ---------- */
+  $('#months').addEventListener('click', e => {
+    const mh = e.target.closest('.mh'); if(mh){ const m = +mh.dataset.m; open.has(m) ? open.delete(m) : open.add(m); renderGrid(); return; }
+    const c = e.target.closest('.cell'); if(c) openDay(c.dataset.d);
+  });
+  $('#ask').addEventListener('click', e => {
+    const b = e.target.closest('[data-a]'); if(!b) return; const a = b.dataset.a, di = istDayDiff(today);
+    if(a === 'yes') markDay(days[di].iso);
+    else if(a === 'no') toast('Kept pending — nothing changed.');
+    else if(a === 'undo-today') openDay(days[di].iso);
+    else if(a === 'first'){ const f = days.find(x => x.iso < today && !done.has(x.iso)); if(f){ open.add(f.m); renderGrid(); const el = $('[data-d="' + f.iso + '"]'); if(el){ el.scrollIntoView({ block:'center', behavior:'smooth' }); el.classList.add('sel'); setTimeout(() => el.classList.remove('sel'), 2500); } } }
+  });
+  $('#who').addEventListener('click', () => {
+    const mm = modal('<h3>Marking as…</h3><p class="d">This is only a name tag (it is not a login).</p><div class="yn">' + NAMES.map(n => '<button data-n="' + n + '"><b>' + n + (who() === n ? ' ✓' : '') + '</b></button>').join('') + '</div>');
+    mm.el.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if(b){ try{ localStorage.setItem('bt_who', b.dataset.n); }catch(_){} renderWho(); mm.close(); } });
+  });
+
+  /* ---------- lightweight shared refresh: one timer, only while visible; cleaned up on leaving ---------- */
+  let poll = setInterval(() => {
+    const t = istIso(Date.now()); if(t !== today){ today = t; render(); }       // the IST day rolled over
+    if(!document.hidden && !busy.size) load(true);
+  }, 20000);
+  document.addEventListener('visibilitychange', () => { if(!document.hidden){ today = istIso(Date.now()); load(true); } });
+  window.addEventListener('online', () => load());
+  window.addEventListener('offline', () => setSync('offline'));
+  window.addEventListener('pagehide', () => clearInterval(poll));
+  window.addEventListener('pageshow', e => { if(e.persisted){ clearInterval(poll); poll = setInterval(() => { if(!document.hidden && !busy.size) load(true); }, 20000); load(); } });
+
+  renderWho(); render(); load();
+  window.__bt = { days:days, done:() => done, today:() => today };   // for debugging in the console
+})();
+</script>
+</body>
+</html>
