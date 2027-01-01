@@ -194,7 +194,7 @@
   let done = new Map();           // iso -> {completed_by, completed_at}
   let sync = 'syncing', fromCache = false, loaded = false;
   const busy = new Set(); let failed = null; const open = new Set([new Date(Date.now()+IST).getUTCFullYear() === 2027 ? new Date(Date.now()+IST).getUTCMonth() : 0]);
-  let justDone = null, undoToastT = 0;
+  let justDone = null, undoToastT = 0, loadErr = null;
   const who = () => { try{ return localStorage.getItem('bt_who') || ''; }catch(e){ return ''; } };
 
   /* ---------- cloud (plain fetch, no library) ---------- */
@@ -233,11 +233,12 @@
       const rows = await cloud.list(), m = new Map();
       rows.forEach(r => { if(byIso.has(r.completion_date)) m.set(r.completion_date, { completed_by:r.completed_by, completed_at:r.completed_at }); });   // one entry per date, ever
       const sig = x => [...x].map(e => e[0] + e[1].completed_by).join('|'), changed = sig(m) !== sig(done) || fromCache || !loaded;
-      done = m; fromCache = false; loaded = true; setSync('synced');
+      done = m; fromCache = false; loaded = true; loadErr = null; setSync('synced');
       if(silent && !changed) return;      // nothing new from the other phone: don't redraw
       try{ localStorage.setItem('bt_cache', JSON.stringify({ at:Date.now(), rows:rows })); }catch(e){}
     }catch(e){
       console.warn('Break Time: could not load', e); setSync(navigator.onLine ? 'failed' : 'offline');
+      loadErr = { msg:friendly(e), tech:(e.status ? 'HTTP ' + e.status + ' · ' : '') + String(e.body || e.message || e).replace(/\s+/g,' ').slice(0,180) };
       if(!loaded){   // show the last copy we saw — clearly labelled, and read-only
         try{ const c = JSON.parse(localStorage.getItem('bt_cache') || 'null'); if(c){ done = new Map(c.rows.filter(r => byIso.has(r.completion_date)).map(r => [r.completion_date,{ completed_by:r.completed_by, completed_at:r.completed_at }])); fromCache = true; } }catch(_){}
       }
@@ -273,19 +274,28 @@
     finally{ busy.delete(iso); render(); }
   }
   function friendly(e){
-    if(e.status === 401 || e.status === 403) return 'The database refused the request — the SQL setup may not have been run yet.';
-    if(e.status === 404 || /relation .* does not exist|PGRST205/.test(e.body || '')) return 'The Break Time table was not found — run the SQL setup in Supabase first.';
+    if(e.status === 404 || /relation .* does not exist|PGRST205|schema cache/.test(e.body || '')) return 'The Break Time table was not found in Supabase. Run the SQL setup once (SQL Editor), wait a minute, then try again.';
+    if(e.status === 401 || e.status === 403 || /permission denied|row-level security/i.test(e.body || '')) return 'Supabase refused access. The SQL setup (which adds the access rules) has probably not been run, or was only partly run.';
+    if(/Invalid API key|apikey/i.test(e.body || '')) return 'Supabase did not accept the API key in this page.';
     if(/future/i.test(e.body || '')) return 'The server does not allow marking a future date.';
     return navigator.onLine ? "Couldn't reach the shared database." : 'You are offline.';
   }
   function renderRetry(){
-    const el = $('#retry'); if(!failed){ el.classList.remove('on'); el.innerHTML = ''; return; }
-    const x = byIso.get(failed.iso);
-    el.innerHTML = '<b>Nothing was saved.</b> ' + esc(failed.msg) + '<br>Your action: ' + (failed.type === 'mark' ? 'mark' : 'undo') + ' DAY ' + pad(x.n) + ' (' + fmtLong(x) + ').' +
-      '<div class="row"><button class="btn" data-r="retry">Retry</button><button class="btn ghost" data-r="dismiss">Dismiss</button></div>';
-    el.classList.add('on');
+    const el = $('#retry');
+    if(failed){
+      const x = byIso.get(failed.iso);
+      el.innerHTML = '<b>Nothing was saved.</b> ' + esc(failed.msg) + '<br>Your action: ' + (failed.type === 'mark' ? 'mark' : 'undo') + ' DAY ' + pad(x.n) + ' (' + fmtLong(x) + ').' +
+        '<div class="row"><button class="btn" data-r="retry">Retry</button><button class="btn ghost" data-r="dismiss">Dismiss</button></div>';
+      el.classList.add('on'); return;
+    }
+    if(loadErr){
+      el.innerHTML = '<b>Can’t reach the shared tracker.</b> ' + esc(loadErr.msg) + '<br><small style="color:var(--dim);word-break:break-word">Details: ' + esc(loadErr.tech) + '</small>' +
+        '<div class="row"><button class="btn" data-r="reload">Try again</button></div>';
+      el.classList.add('on'); return;
+    }
+    el.classList.remove('on'); el.innerHTML = '';
   }
-  $('#retry').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if(!b || !failed) return; const f = failed; failed = null; renderRetry(); if(b.dataset.r === 'retry') (f.type === 'mark' ? markDay : undoDay)(f.iso); });
+  $('#retry').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if(b && b.dataset.r === 'reload'){ load(); return; } if(!b || !failed) return; const f = failed; failed = null; renderRetry(); if(b.dataset.r === 'retry') (f.type === 'mark' ? markDay : undoDay)(f.iso); });
 
   /* ---------- small UI helpers ---------- */
   let toastT = 0; const toastEl = $('#toast');
@@ -379,6 +389,7 @@
     else if(a === 'undo-today') openDay(days[di].iso);
     else if(a === 'first'){ const f = days.find(x => x.iso < today && !done.has(x.iso)); if(f){ open.add(f.m); renderGrid(); const el = $('[data-d="' + f.iso + '"]'); if(el){ el.scrollIntoView({ block:'center', behavior:'smooth' }); el.classList.add('sel'); setTimeout(() => el.classList.remove('sel'), 2500); } } }
   });
+  $('#sync').addEventListener('click', () => { if(sync !== 'synced') load(); });
   $('#who').addEventListener('click', () => {
     const mm = modal('<h3>Marking as…</h3><p class="d">This is only a name tag (it is not a login).</p><div class="yn">' + NAMES.map(n => '<button data-n="' + n + '"><b>' + n + (who() === n ? ' ✓' : '') + '</b></button>').join('') + '</div>');
     mm.el.addEventListener('click', e => { const b = e.target.closest('[data-n]'); if(b){ try{ localStorage.setItem('bt_who', b.dataset.n); }catch(_){} renderWho(); mm.close(); } });
