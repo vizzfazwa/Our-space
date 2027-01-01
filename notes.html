@@ -924,12 +924,15 @@ button{cursor:pointer;background:none;border:none;}
 
   /* ===================== cloud (Supabase REST + Storage, plain fetch, no library) ===================== */
   const base = () => CFG.SUPABASE_URL.replace(/\/+$/,'');
-  function authToken(){   // if the site already has a Supabase Auth session, use it; otherwise the public anon key
+  const REF = (() => { try{ return new URL(CFG.SUPABASE_URL).hostname.split('.')[0]; }catch(e){ return ''; } })();
+  let noAuth = false;   // set if Supabase ever rejects a login token: from then on only the public key is used
+  function authToken(){   // only a login session that belongs to THIS Supabase project is ever used
+    if(noAuth) return null;
     try{
       for(let i = 0; i < localStorage.length; i++){
         const k = localStorage.key(i);
-        if(/^sb-.*-auth-token$/.test(k)){ const j = JSON.parse(localStorage.getItem(k)), t = j && (j.access_token || (j.currentSession && j.currentSession.access_token)), exp = j && j.expires_at;
-          if(t && (!exp || exp*1000 > Date.now()+30000)) return t; }
+        if(k === 'sb-' + REF + '-auth-token'){ const j = JSON.parse(localStorage.getItem(k)), t = j && (j.access_token || (j.currentSession && j.currentSession.access_token)), exp = j && j.expires_at;
+          if(t && /^eyJ/.test(t) && (!exp || exp*1000 > Date.now()+30000)) return t; }
       }
     }catch(e){}
     return null;
@@ -938,11 +941,14 @@ button{cursor:pointer;background:none;border:none;}
     const h = { apikey:CFG.SUPABASE_ANON_KEY }, tok = authToken() || (/^eyJ/.test(CFG.SUPABASE_ANON_KEY) ? CFG.SUPABASE_ANON_KEY : null);
     if(tok) h.Authorization = 'Bearer ' + tok; return Object.assign(h, extra);
   };
-  async function api(url, init, timeout){
+  async function api(url, init, timeout, retried){
     const c = new AbortController(), t = setTimeout(() => c.abort(), timeout || 15000);
     try{
       const r = await fetch(base() + url, Object.assign({ signal:c.signal }, init));
-      if(!r.ok){ const tx = await r.text().catch(() => ''); const e = new Error('HTTP ' + r.status + ' ' + tx.slice(0,160)); e.status = r.status; throw e; }
+      if(!r.ok){ const tx = await r.text().catch(() => ''); const e = new Error('HTTP ' + r.status + ' ' + tx.slice(0,160)); e.status = r.status;
+        if(r.status === 401 && !retried && init.headers && init.headers.Authorization && /PGRST30|JWT|key/i.test(tx)){   // bad login token: retry with the public key only
+          noAuth = true; const hh = Object.assign({}, init.headers); delete hh.Authorization; clearTimeout(t); return api(url, Object.assign({}, init, { headers:hh }), timeout, true); }
+        throw e; }
       return r;
     } finally { clearTimeout(t); }
   }
